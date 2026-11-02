@@ -1,9 +1,27 @@
 import logging
+import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
 
+from ..money_transfer.constants import (
+    BUTTON_NAME,
+    CARD_EXTENSION_POINTS,
+    LIST_EXTENSION_POINT,
+)
+from ..money_transfer.dependencies import get_money_transfer_button_service
+from ..money_transfer.exceptions import MoneyTransferBaseException
+from ..money_transfer.services.button_service import (
+    MoneyTransferButtonService,
+    process_selected_in_background,
+)
 from .dependencies import AuthHeader, get_vendor_activation_service, get_vendor_service
-from .schemas import ActivationPayload, ActivationResponse, VendorEventPayload
+from .schemas import (
+    ActivationPayload,
+    ActivationResponse,
+    ButtonPayload,
+    VendorEventPayload,
+)
 from .services import VendorApiService
 
 logger = logging.getLogger(__name__)
@@ -57,6 +75,66 @@ async def receive_event(
         "Received vendor event: app=%s account=%s type=%s", app_id, account_id, payload.eventType
     )
     return {"status": "accepted"}
+
+
+@router.post("/{app_id}/{account_id}/button")
+async def handle_button(
+    app_id: str,
+    account_id: str,
+    payload: ButtonPayload,
+    authorization: AuthHeader,
+    background_tasks: BackgroundTasks,
+    service: VendorApiService = Depends(get_vendor_service),
+    transfer_service: MoneyTransferButtonService = Depends(get_money_transfer_button_service),
+):
+    """Нажатие на кастомную кнопку «Создать встречный документ»."""
+    token = _extract_bearer(authorization)
+    service._validate_app_id(app_id)  # type: ignore[attr-defined]
+    service._verify_jwt(token)  # type: ignore[attr-defined]
+    logger.info(
+        "Нажатие кнопки: account=%s button=%s point=%s object=%s selected=%d",
+        account_id,
+        payload.buttonName,
+        payload.extensionPoint,
+        payload.objectId,
+        len(payload.selected or []),
+    )
+
+    if payload.buttonName != BUTTON_NAME:
+        return _button_error(f"Неизвестная кнопка: {payload.buttonName}")
+
+    if payload.extensionPoint in CARD_EXTENSION_POINTS and payload.objectId:
+        try:
+            return await transfer_service.handle_card(
+                account_id,
+                CARD_EXTENSION_POINTS[payload.extensionPoint],
+                payload.objectId,
+            )
+        except MoneyTransferBaseException as exc:
+            logger.warning("Кнопка: отказ для %s: %s %s", payload.objectId, exc.message, exc.details)
+            return _button_error(exc.message)
+
+    if payload.extensionPoint == LIST_EXTENSION_POINT:
+        if not payload.selected:
+            return _button_error("Выделите платежи, для которых нужен встречный документ")
+        async_process_id = str(uuid.uuid4())
+        background_tasks.add_task(
+            process_selected_in_background, account_id, payload.selected, async_process_id
+        )
+        return {
+            "action": "showNotification",
+            "async": True,
+            "params": {
+                "asyncProcessId": async_process_id,
+                "text": "Создание встречных документов запущено",
+            },
+        }
+
+    return _button_error(f"Кнопка не поддерживается здесь: {payload.extensionPoint}")
+
+
+def _button_error(message: str) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"error": {"errorMessage": message}})
 
 
 def _extract_bearer(header: str | None) -> str:

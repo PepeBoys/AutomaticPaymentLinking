@@ -23,3 +23,17 @@ DOCUMENT_LABELS = {
     "cashin": "приходный ордер",
     "cashout": "расходный ордер",
 }
+
+# Кастомная кнопка решения (имя из блока <buttons> дескриптора).
+BUTTON_NAME = "create-counter-payment"
+
+# Карточки документов, в которых показывается кнопка → тип документа.
+CARD_EXTENSION_POINTS = {
+    "document.paymentin.edit": "paymentin",
+    "document.paymentout.edit": "paymentout",
+}
+
+# Список платежей (входящие/исходящие платежи и кассовые ордера).
+LIST_EXTENSION_POINT = "document.finance.list"
+
+MS_APP_URL = "https://online.moysklad.ru/app/"
