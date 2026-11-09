@@ -24,6 +24,7 @@ from src.apps.hooks.api import router as hooks_router
 from src.apps.hooks.exception_handlers import (
     EXCEPTION_HANDLERS as HOOKS_EXCEPTION_HANDLERS,
 )
+from src.apps.acquiring.api import router as acquiring_router
 from src.apps.income_sync.api import router as income_sync_router
 from src.apps.ms_auth.api import router as ms_auth_router
 from src.apps.paymentin.api import router as paymentin_router
@@ -149,3 +150,4 @@ app.include_router(
     expense_sync_router, prefix="/api/expense-sync", tags=["expense_sync"]
 )
 app.include_router(income_sync_router, prefix="/api/income-sync", tags=["income_sync"])
+app.include_router(acquiring_router, prefix="/api/acquiring", tags=["acquiring"])
