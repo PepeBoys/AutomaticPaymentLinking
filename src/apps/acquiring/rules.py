@@ -20,6 +20,7 @@ class AcquiringRule(BaseModel):
     commission_percent: Percent
     expense_item_id: UUID
     service_id: UUID
+    store_id: UUID | None = None
 
     @field_validator("phrases")
     @classmethod

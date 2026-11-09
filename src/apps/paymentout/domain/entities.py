@@ -9,4 +9,4 @@ from ...payment_base.domain.entities import BasePaymentEntity
 class PaymentOutEntity(BasePaymentEntity):
     """Доменная сущность исходящего платежа."""
 
-    pass
+    preserve_expense_item: bool = False

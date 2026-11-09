@@ -1,6 +1,7 @@
 """Сервис для работы с исходящими платежами."""
 
 import logging
+from ...acquiring.identity import is_acquiring_document
 
 from ...ms_auth.services.auth_service import MySkladAuthService
 from ...payment_base.services.base_client import BasePaymentClient
@@ -69,4 +70,5 @@ class PaymentOutService(BasePaymentService[PaymentOutEntity, BasePaymentClient])
             project_meta_href=project_href,
             sales_channel_meta_href=sales_channel_href,
             expense_item_meta_href=expense_item_href,
+            preserve_expense_item=is_acquiring_document(data),
         )
