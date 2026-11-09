@@ -16,6 +16,8 @@
 
         {% include "partials/income_item_settings.html" %}
 
+        {% include "partials/acquiring_settings.html" %}
+
         <div class="tabs-border js-tabs" style="margin-top: 24px;">
             <ul class="tabs-border__buttons">
                 <li class="tabs-border__button js-tabs-button b-active">
@@ -1430,6 +1432,8 @@
                     incomeSyncToggle.disabled = false;
                 });
         }
+
+        {% include "partials/acquiring_settings.js" %}
 
         if (incomeSyncToggle) {
             incomeSyncInitBtn.addEventListener('click', runIncomeSyncInit);

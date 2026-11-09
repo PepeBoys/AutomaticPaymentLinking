@@ -1,0 +1,79 @@
+<style>
+    .acquiring-card { margin-top: 24px; }
+    .acquiring-rule { border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; margin: 12px 0; }
+    .acquiring-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; }
+    .acquiring-fields label { display: grid; gap: 6px; font-size: 13px; }
+    .acquiring-fields .acquiring-wide { grid-column: 1 / -1; }
+    .acquiring-input { box-sizing: border-box; width: 100%; padding: 7px 8px; border: 1px solid #bfbfbf; border-radius: 3px; font: inherit; background: white; }
+    .acquiring-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+    .acquiring-rule-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .acquiring-rule-header label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .acquiring-status { display: block; margin: 12px 0; white-space: pre-wrap; font-size: 13px; }
+    .acquiring-preview { border-top: 1px solid #e5e7eb; margin-top: 20px; padding-top: 16px; }
+</style>
+<section class="settings-card acquiring-card" id="acquiring-settings" aria-labelledby="acquiring-title">
+    <div class="section-title" id="acquiring-title">Комиссия эквайринга</div>
+    <p class="caption" style="max-width: 720px; color: #6b7280;">
+        По назначению нового входящего платежа создаёт приёмку банковской услуги и исходящий
+        платёж на комиссию. Процент рассчитывается от суммы до удержания комиссии.
+        Сумма исходного поступления сохраняется.
+    </p>
+    <span class="acquiring-status" data-acquiring-status role="status" aria-live="polite">Загрузка…</span>
+    <button class="ui-button" type="button" data-acquiring-reload hidden>Повторить загрузку</button>
+    <form data-acquiring-form>
+        <fieldset data-acquiring-fields disabled style="border: 0; margin: 0; padding: 0; min-width: 0;">
+            <div data-acquiring-rules></div>
+            <p class="caption" data-acquiring-empty>Правила ещё не добавлены.</p>
+            <div class="acquiring-actions">
+                <button class="ui-button" type="button" data-acquiring-add>Добавить правило</button>
+                <button class="ui-button ui-button--primary" type="submit">Сохранить настройки</button>
+            </div>
+            <div class="acquiring-preview">
+                <div class="section-title">Проверка назначения</div>
+                <p class="caption">Проверяет текущие значения формы. Документы при проверке не создаются.
+                    Поиск использует включённые правила, регистр и лишние пробелы не учитываются.</p>
+                <div class="acquiring-fields">
+                    <label class="acquiring-wide">Назначение платежа
+                        <textarea class="acquiring-input" data-acquiring-purpose rows="2"></textarea>
+                    </label>
+                    <label>Поступило на счёт, ₽
+                        <input class="acquiring-input" data-acquiring-amount inputmode="decimal" placeholder="98000,00">
+                    </label>
+                </div>
+                <div class="acquiring-actions">
+                    <button class="ui-button" type="button" data-acquiring-preview>Проверить</button>
+                    <span data-acquiring-result role="status" aria-live="polite"></span>
+                </div>
+            </div>
+        </fieldset>
+    </form>
+    <template data-acquiring-rule-template>
+        <div class="acquiring-rule">
+            <div class="acquiring-rule-header">
+                <label><input type="checkbox" data-rule-enabled> Правило включено</label>
+                <button class="ui-button" type="button" data-rule-remove>Удалить правило</button>
+            </div>
+            <div class="acquiring-fields">
+                <label>Название правила
+                    <input class="acquiring-input" data-rule-name required maxlength="256">
+                </label>
+                <label>Комиссия, %
+                    <input class="acquiring-input" data-rule-percent required type="number" min="0.0001" max="99.9999" step="0.0001" value="2">
+                </label>
+                <label class="acquiring-wide">Фразы в назначении — по одной на строку
+                    <textarea class="acquiring-input" data-rule-phrases required rows="3" placeholder="Возмещение по торговому эквайрингу"></textarea>
+                    <span class="caption">Достаточно совпадения одной фразы. До 10 фраз, каждая до 256 символов.</span>
+                </label>
+                <label>Статья расходов
+                    <select class="acquiring-input" data-rule-expense required></select>
+                </label>
+                <label>Услуга для приёмки
+                    <select class="acquiring-input" data-rule-service required></select>
+                </label>
+                <label>Склад для приёмки услуги
+                    <select class="acquiring-input" data-rule-store></select>
+                </label>
+            </div>
+        </div>
+    </template>
+</section>
