@@ -1,5 +1,5 @@
 <!-- Статьи доходов/расходов в первичных документах (настройка аккаунт-глобальная) -->
-<div class="settings-card js-document-items-card" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+<div class="settings-card js-document-items-card" data-feature="document_items" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
     <div class="section-title">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
             <path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -15,13 +15,15 @@
         поставщикам, счета поставщиков и приёмки. Указанная вручную статья не меняется.
     </p>
 
+    <p class="caption js-feature-lock-notice" style="display: none; color: #92400e;"></p>
+
     <div class="income-sync-status">
         <span class="income-sync-status__dot js-document-items-status-dot"></span>
         <span class="js-document-items-status-line caption" style="font-size: 13px; color: #6b7280;">Загрузка...</span>
     </div>
 
     <div class="settings-actions js-document-items-actions" style="display: none; align-items: center; gap: 12px; margin-bottom: 16px;">
-        <button type="button" class="ui-button ui-button--primary js-document-items-init">
+        <button type="button" class="ui-button ui-button--primary js-document-items-init" disabled>
             Создать поля в документах
         </button>
     </div>

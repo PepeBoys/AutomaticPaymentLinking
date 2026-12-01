@@ -1,9 +1,7 @@
 """Определение доступных функций по тарифу аккаунта.
 
 Правила:
-- тарифы не настроены (APL_TARIFF_FEATURES пуст) — доступно всё;
-- тариф аккаунта неизвестен (МС его ещё не прислал и запрос статуса не удался) —
-  доступно всё, чтобы сбой не отключил функции у платящих клиентов;
+- тарифы не настроены или тариф аккаунта неизвестен — функции Pro недоступны;
 - тариф есть в настройках — доступны его функции (на триале — те же);
 - тариф известен, но не настроен — платные функции недоступны.
 """
@@ -18,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 
 from ..vendor_api.repository import VendorAccountRepository
-from .constants import FEATURE_LABELS, SUBSCRIPTION_SYNC_RETRY_SECONDS
+from .constants import FEATURE_LABELS, PRO_FEATURES, SUBSCRIPTION_SYNC_RETRY_SECONDS
 from .status_client import fetch_subscription
 
 logger = logging.getLogger(__name__)
@@ -45,9 +43,8 @@ class TariffService:
         return bool(settings.tariff_features)
 
     async def get_account_tariff(self, account_id: str) -> AccountTariff:
-        all_features = frozenset(FEATURE_LABELS)
         if not self.tariffs_enabled():
-            return AccountTariff(tariffs_enabled=False, known=False, features=all_features)
+            return AccountTariff(tariffs_enabled=False, known=False)
 
         account = await self._accounts.get_by_account_id(account_id)
         if account and not account.tariff_id and self._sync_due(account.subscription_synced_at):
@@ -57,12 +54,12 @@ class TariffService:
 
         if not account or not account.tariff_id:
             logger.warning(
-                "Тариф аккаунта %s неизвестен, функции не ограничиваются", account_id
+                "Тариф аккаунта %s неизвестен, функции Pro недоступны", account_id
             )
-            return AccountTariff(tariffs_enabled=True, known=False, features=all_features)
+            return AccountTariff(tariffs_enabled=True, known=False)
 
         tariff_config = settings.tariff_features.get(account.tariff_id) or {}
-        features = frozenset(tariff_config.get("features", [])) & all_features
+        features = frozenset(tariff_config.get("features", [])).intersection(FEATURE_LABELS)
         return AccountTariff(
             tariffs_enabled=True,
             known=True,
@@ -80,11 +77,12 @@ class TariffService:
     @staticmethod
     def required_tariff_names(feature: str) -> list[str]:
         """Названия тарифов из настроек, в которые входит функция."""
-        return [
+        names = [
             cfg.get("name") or tariff_id
             for tariff_id, cfg in settings.tariff_features.items()
             if feature in cfg.get("features", [])
         ]
+        return names or (["Pro"] if feature in PRO_FEATURES else [])
 
     @classmethod
     def locked_message(cls, feature: str) -> str:

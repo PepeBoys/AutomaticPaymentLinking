@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     vendor_api_endpoint_base: str = ""
 
     # Тарифы решения: {"<tariffId>": {"name": "...", "features": ["income_items", ...]}}.
-    # Пусто — тарификация выключена, все функции доступны.
+    # Пусто — тарифы не настроены, функции Pro недоступны.
     tariff_features: dict[str, dict] = {}
     
     # Logging

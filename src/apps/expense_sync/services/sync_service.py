@@ -72,6 +72,11 @@ class ExpenseSyncHandler:
         self._tariff_service = tariff_service
 
     async def _get_mirror_id(self, account_id: str) -> Optional[str]:
+        if self._tariff_service and not await self._tariff_service.has_feature(
+            account_id, FEATURE_EXPENSE_ITEMS
+        ):
+            return None
+
         config = await self._uow.configs.get_by_account_id(account_id)
         if not config or not config.mirror_customentity_id:
             logger.debug(

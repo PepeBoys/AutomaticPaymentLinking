@@ -595,7 +595,11 @@
             }
             if (maskTestInput) maskTestInput.disabled = shouldDisable;
             if (maskTestButton) maskTestButton.disabled = shouldDisable;
-            statusSelects.forEach(select => select.disabled = shouldDisable);
+            statusSelects.forEach(select => {
+                const proLocked = select.classList.contains('js-document-success-status')
+                    && isFeatureLocked('document_status');
+                select.disabled = shouldDisable || proLocked;
+            });
             if (transferProjectCheckbox) transferProjectCheckbox.disabled = shouldDisable;
             if (transferSalesChannelCheckbox) transferSalesChannelCheckbox.disabled = shouldDisable;
             if (checkOrganizationCheckbox) checkOrganizationCheckbox.disabled = shouldDisable;
@@ -675,7 +679,8 @@
                 payment_purpose_mask: getMaskTemplates(paymentType),
                 payment_status_on_success: paymentSuccessSelect ? paymentSuccessSelect.value || null : null,
                 payment_status_on_failure: paymentFailureSelect ? paymentFailureSelect.value || null : null,
-                document_status_on_success: documentSuccessSelect ? documentSuccessSelect.value || null : null,
+                document_status_on_success: isFeatureLocked('document_status')
+                    ? null : documentSuccessSelect?.value || null,
                 transfer_project_to_payment: transferProjectCheckbox ? transferProjectCheckbox.checked : false,
                 transfer_sales_channel_to_payment: transferSalesChannelCheckbox ? transferSalesChannelCheckbox.checked : false,
                 check_document_organization: checkOrganizationCheckbox ? checkOrganizationCheckbox.checked : false,
@@ -806,8 +811,10 @@
                         documentHint
                     );
 
+                    const documentStatusLocked = isFeatureLocked('document_status');
+                    if (documentStatusLocked) documentSuccessSelect.disabled = true;
                     if (documentHint) {
-                        documentHint.style.display = data.has_document_states ? 'none' : 'block';
+                        documentHint.style.display = documentStatusLocked || data.has_document_states ? 'none' : 'block';
                     }
 
                     if (paymentHint) {
@@ -1027,10 +1034,6 @@
             });
         });
 
-        setTimeout(() => {
-            loadWebhookStatus();
-        }, 100);
-
         document.querySelectorAll('.js-save-settings').forEach((button) => {
             const paymentType = button.dataset.paymentType;
 
@@ -1097,7 +1100,11 @@
         }
 
         // ===== Тариф: недоступные функции блокируются (бэкенд всё равно проверяет) =====
-        const featureAvailability = {};
+        const featureAvailability = {
+            income_items: false,
+            document_items: false,
+            document_status: false,
+        };
 
         function isFeatureLocked(feature) {
             return featureAvailability[feature] === false;
@@ -1370,7 +1377,9 @@
             })
         );
 
-        loadTariff().finally(loadExpenseSyncStatus);
+        const tariffReady = loadTariff();
+        tariffReady.finally(loadExpenseSyncStatus);
+        tariffReady.finally(loadWebhookStatus);
 
         // ===== Статья доходов из контрагента =====
         const incomeSyncToggle = document.querySelector('.js-income-sync-toggle');
@@ -1410,7 +1419,9 @@
         function renderIncomeSyncStatus(data) {
             const initialized = Boolean(data && data.initialized);
 
-            incomeSyncToggle.disabled = !initialized;
+            const locked = isFeatureLocked('income_items');
+            incomeSyncInitBtn.disabled = locked;
+            incomeSyncToggle.disabled = locked || !initialized;
             incomeSyncToggle.checked = initialized ? Boolean(data.enabled) : false;
             // После инициализации кнопка не нужна: если поле удалят в МС,
             // статус сбросится и кнопка появится снова.
@@ -1438,6 +1449,7 @@
         }
 
         function runIncomeSyncInit() {
+            if (isFeatureLocked('income_items')) return;
             incomeSyncInitBtn.disabled = true;
             flashIncomeSyncStatus('Создание справочника и доп. полей…', '#6b7280');
 
@@ -1447,7 +1459,9 @@
             })
                 .then((response) => response.json())
                 .then((data) => {
-                    if (data.errors && data.errors.length) {
+                    if (data.detail) {
+                        flashIncomeSyncStatus(String(data.detail), '#d97706');
+                    } else if (data.errors && data.errors.length) {
                         flashIncomeSyncStatus('Готово с предупреждениями: ' + data.errors.join('; '), '#d97706');
                     } else {
                         flashIncomeSyncStatus('Готово', '#059669');
@@ -1459,11 +1473,12 @@
                     flashIncomeSyncStatus('Ошибка инициализации', '#ef4444');
                 })
                 .finally(() => {
-                    incomeSyncInitBtn.disabled = false;
+                    incomeSyncInitBtn.disabled = isFeatureLocked('income_items');
                 });
         }
 
         function runIncomeSyncToggle(enabled) {
+            if (isFeatureLocked('income_items')) return;
             incomeSyncToggle.disabled = true;
 
             fetch(buildApiUrl('/api/income-sync/toggle'), {
@@ -1473,8 +1488,10 @@
             })
                 .then((response) => response.json())
                 .then((data) => {
-                    incomeSyncToggle.checked = Boolean(data.enabled);
-                    if (data.status === 'warning') {
+                    incomeSyncToggle.checked = data.detail ? !enabled : Boolean(data.enabled);
+                    if (data.detail) {
+                        alert(data.detail);
+                    } else if (data.status === 'warning') {
                         alert(data.message || 'Не удалось включить');
                     } else {
                         flashIncomeSyncStatus(
@@ -1489,7 +1506,7 @@
                     alert('Ошибка связи с сервером');
                 })
                 .finally(() => {
-                    incomeSyncToggle.disabled = false;
+                    incomeSyncToggle.disabled = isFeatureLocked('income_items');
                 });
         }
 
@@ -1504,16 +1521,18 @@
         }
 
         function renderDocumentItems(data) {
+            const locked = isFeatureLocked('document_items');
             const sides = { income: 'статьи доходов', expense: 'статьи расходов' };
             const missingDict = Object.keys(sides).filter((s) => !data[s].dictionary_ready);
             const missingAttrs = Object.keys(sides).filter((s) => data[s].dictionary_ready && !data[s].attributes_ready);
 
             document.querySelectorAll('.js-document-items-mode').forEach((radio) => {
                 const side = data[radio.dataset.side];
-                radio.disabled = !side.attributes_ready;
+                radio.disabled = locked || !side.attributes_ready;
                 radio.checked = radio.value === side.mode;
             });
             document.querySelector('.js-document-items-actions').style.display = missingAttrs.length ? 'flex' : 'none';
+            document.querySelector('.js-document-items-init').disabled = locked;
 
             if (missingAttrs.length) {
                 setDocumentItemsStatus('Поля в документах ещё не созданы', '#6b7280');
@@ -1537,6 +1556,7 @@
         }
 
         function runDocumentItemsInit() {
+            if (isFeatureLocked('document_items')) return;
             const btn = document.querySelector('.js-document-items-init');
             btn.disabled = true;
             setDocumentItemsStatus('Создание полей в документах…', '#6b7280');
@@ -1546,17 +1566,19 @@
             })
                 .then((response) => response.json())
                 .then((data) => {
-                    if (data.errors && data.errors.length) alert(data.errors.join('; '));
+                    if (data.detail) alert(data.detail);
+                    else if (data.errors && data.errors.length) alert(data.errors.join('; '));
                     return loadDocumentItems();
                 })
                 .catch((error) => {
                     console.error('Ошибка создания полей в документах:', error);
                     setDocumentItemsStatus('Ошибка создания полей', '#ef4444');
                 })
-                .finally(() => { btn.disabled = false; });
+                .finally(() => { btn.disabled = isFeatureLocked('document_items'); });
         }
 
         function saveDocumentItemsMode(side, mode) {
+            if (isFeatureLocked('document_items')) return;
             fetch(buildApiUrl('/api/document-items/settings'), {
                 method: 'POST',
                 headers: buildHeaders({ 'Content-Type': 'application/json' }),
@@ -1585,7 +1607,7 @@
                     if (this.checked) saveDocumentItemsMode(this.dataset.side, this.value);
                 })
             );
-            loadDocumentItems();
+            tariffReady.finally(loadDocumentItems);
         }
 
         if (incomeSyncToggle) {
@@ -1593,7 +1615,7 @@
             incomeSyncToggle.addEventListener('change', function () {
                 runIncomeSyncToggle(this.checked);
             });
-            loadIncomeSyncStatus();
+            tariffReady.finally(loadIncomeSyncStatus);
         }
     });
 </script>

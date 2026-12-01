@@ -1,11 +1,18 @@
 """Основной сервис для работы с вебхуками."""
 
 import logging
+from dataclasses import replace
 from typing import Dict
 
 from src.core.config import settings
 
 from ...ms_auth.services.auth_service import MySkladAuthService
+from ...tariffs.constants import (
+    FEATURE_DOCUMENT_ITEMS,
+    FEATURE_DOCUMENT_STATUS,
+    FEATURE_INCOME_ITEMS,
+)
+from ...tariffs.service import TariffService
 from ..domain.entities import WebhookOperationResult
 from ..domain.value_objects import WebhookConfiguration
 from ..exceptions import MissingRequestIdError, WebhookConfigurationError
@@ -459,6 +466,9 @@ class WebhookService:
             supply_service,
         )
         
+        tariffs = TariffService(self._uow.session)
+        features_by_account: dict[str, frozenset[str]] = {}
+
         for event in payload.events:
             logger.info(
                 "Событие вебхука: accountId=%s, type=%s, action=%s, href=%s, updatedFields=%s",
@@ -469,8 +479,20 @@ class WebhookService:
                 event.updatedFields,
             )
 
+            features = frozenset()
+            if event.action == "CREATE" and event.meta.type in (
+                "paymentin", "cashin", "paymentout", "cashout"
+            ):
+                if event.accountId not in features_by_account:
+                    tariff = await tariffs.get_account_tariff(event.accountId)
+                    features_by_account[event.accountId] = tariff.features
+                features = features_by_account[event.accountId]
+            can_stamp_documents = (
+                document_items_handler is not None and FEATURE_DOCUMENT_ITEMS in features
+            )
+
             if event.meta.type == "paymentin" and event.action == "CREATE":
-                if income_sync_handler is not None:
+                if income_sync_handler is not None and FEATURE_INCOME_ITEMS in features:
                     await income_sync_handler.apply_income_item_to_payment(
                         account_id=event.accountId,
                         href=event.meta.href,
@@ -493,8 +515,10 @@ class WebhookService:
                         )
                         continue
 
+                    if FEATURE_DOCUMENT_STATUS not in features:
+                        subscription = replace(subscription, document_status_on_success=None)
                     result = await handler.handle_paymentin_create(event.meta.href, subscription)
-                    if result["success"] and document_items_handler is not None:
+                    if result["success"] and can_stamp_documents:
                         await document_items_handler.apply_after_linking(
                             event.accountId, event.meta.href, outgoing=False
                         )
@@ -502,7 +526,7 @@ class WebhookService:
                 else:
                     logger.warning("Активная подписка не найдена для аккаунта %s и типа %s", event.accountId, event.meta.type)
             elif event.meta.type == "cashin" and event.action == "CREATE":
-                if income_sync_handler is not None:
+                if income_sync_handler is not None and FEATURE_INCOME_ITEMS in features:
                     await income_sync_handler.apply_income_item_to_payment(
                         account_id=event.accountId,
                         href=event.meta.href,
@@ -525,8 +549,10 @@ class WebhookService:
                         )
                         continue
 
+                    if FEATURE_DOCUMENT_STATUS not in features:
+                        subscription = replace(subscription, document_status_on_success=None)
                     result = await handler.handle_cashin_create(event.meta.href, subscription)
-                    if result["success"] and document_items_handler is not None:
+                    if result["success"] and can_stamp_documents:
                         await document_items_handler.apply_after_linking(
                             event.accountId, event.meta.href, outgoing=False
                         )
@@ -565,10 +591,12 @@ class WebhookService:
                         )
                         continue
 
+                    if FEATURE_DOCUMENT_STATUS not in features:
+                        subscription = replace(subscription, document_status_on_success=None)
                     result = await handler.handle_paymentout_create(
                         event.meta.href, subscription
                     )
-                    if result["success"] and document_items_handler is not None:
+                    if result["success"] and can_stamp_documents:
                         await document_items_handler.apply_after_linking(
                             event.accountId, event.meta.href, outgoing=True
                         )
@@ -607,10 +635,12 @@ class WebhookService:
                         )
                         continue
 
+                    if FEATURE_DOCUMENT_STATUS not in features:
+                        subscription = replace(subscription, document_status_on_success=None)
                     result = await handler.handle_cashout_create(
                         event.meta.href, subscription
                     )
-                    if result["success"] and document_items_handler is not None:
+                    if result["success"] and can_stamp_documents:
                         await document_items_handler.apply_after_linking(
                             event.accountId, event.meta.href, outgoing=True
                         )

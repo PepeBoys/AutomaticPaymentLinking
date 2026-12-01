@@ -4,6 +4,8 @@ import logging
 
 from fastapi import APIRouter
 
+from ..tariffs.constants import FEATURE_INCOME_ITEMS
+from ..tariffs.dependencies import require_feature
 from .dependencies import IncomeSetupSvcDep, IncomeSyncSvcDep
 from .schemas import (
     IncomeSyncInitResponse,
@@ -22,7 +24,11 @@ async def get_status(service: IncomeSyncSvcDep):
     return IncomeSyncStatusResponse(**status)
 
 
-@router.post("/init", response_model=IncomeSyncInitResponse)
+@router.post(
+    "/init",
+    response_model=IncomeSyncInitResponse,
+    dependencies=[require_feature(FEATURE_INCOME_ITEMS)],
+)
 async def initialize(service: IncomeSetupSvcDep):
     """Создать/доинициализировать справочник, доп. поля и вебхуки статьи доходов."""
     result = await service.initialize()
@@ -39,6 +45,6 @@ async def initialize(service: IncomeSetupSvcDep):
     )
 
 
-@router.post("/toggle")
+@router.post("/toggle", dependencies=[require_feature(FEATURE_INCOME_ITEMS)])
 async def toggle(payload: IncomeSyncTogglePayload, service: IncomeSyncSvcDep):
     return await service.set_enabled(payload.enabled)

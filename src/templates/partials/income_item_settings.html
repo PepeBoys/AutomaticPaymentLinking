@@ -4,7 +4,7 @@
     .income-sync-status__dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: 0 0 auto; transition: background-color .2s; }
     .js-income-sync-status-line { transition: opacity .25s ease; }
 </style>
-<div class="settings-card js-income-sync-card" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+<div class="settings-card js-income-sync-card" data-feature="income_items" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
     <div class="section-title">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
             <path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -21,13 +21,15 @@
         вручную статья не перезаписывается.
     </p>
 
+    <p class="caption js-feature-lock-notice" style="display: none; color: #92400e;"></p>
+
     <div class="income-sync-status">
         <span class="income-sync-status__dot js-income-sync-status-dot"></span>
         <span class="js-income-sync-status-line caption" style="font-size: 13px; color: #6b7280;">Загрузка...</span>
     </div>
 
     <div class="settings-actions js-income-sync-actions" style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
-        <button type="button" class="ui-button ui-button--primary js-income-sync-init">
+        <button type="button" class="ui-button ui-button--primary js-income-sync-init" disabled>
             Инициализировать справочник
         </button>
     </div>

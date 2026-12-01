@@ -12,12 +12,16 @@ from ..document_items.dependencies import DocumentItemsHandlerDep
 from ..income_sync.dependencies import IncomeSyncHandlerDep
 from ..invoicein.dependencies import InvoiceInSvcDep
 from ..invoiceout.dependencies import InvoiceOutSvcDep
+from ..ms_auth.dependencies import AuthSvcDep
 from ..paymentin.dependencies import PaymentInSvcDep
 from ..paymentout.dependencies import PaymentOutSvcDep
 from ..purchaseorder.dependencies import PurchaseOrderSvcDep
 from ..supply.dependencies import SupplySvcDep
+from ..tariffs.constants import FEATURE_DOCUMENT_STATUS
+from ..tariffs.dependencies import TariffSvcDep
 from .dependencies import (
     RequestIdQuery,
+    UOWDep,
     WebhookSvcDep,
     set_request_account_from_webhook,
 )
@@ -118,11 +122,38 @@ async def get_states(
     )
 
 
+async def _document_status_for_settings(
+    payload: UpdateLinkSettingsPayload | AutoLinkTogglePayload,
+    auth: AuthSvcDep,
+    tariffs: TariffSvcDep,
+    uow: UOWDep,
+) -> str | None:
+    account_id = auth.get_account_id()
+    if await tariffs.has_feature(account_id, FEATURE_DOCUMENT_STATUS):
+        return payload.document_status_on_success
+
+    if payload.document_status_on_success:
+        raise HTTPException(
+            status_code=403,
+            detail=tariffs.locked_message(FEATURE_DOCUMENT_STATUS),
+        )
+
+    # При смене тарифа сохраняем настройку статуса для прежнего типа документа.
+    existing = await uow.webhooks.get_by_payment_type(payload.payment_type, account_id)
+    if existing and existing.document_type == payload.document_type:
+        return existing.document_status_on_success
+    return None
+
+
 @router.post("/update-link-settings")
 async def update_link_settings(
     payload: UpdateLinkSettingsPayload,
     service: WebhookSvcDep,
+    auth: AuthSvcDep,
+    tariffs: TariffSvcDep,
+    uow: UOWDep,
 ):
+    document_status = await _document_status_for_settings(payload, auth, tariffs, uow)
     logger.info(
         "Обновление настроек привязки: payment_type=%s, document_type=%s, link_type=%s, priority=%s, mask=%s, pay_success=%s, pay_failure=%s, doc_success=%s, transfer_project=%s, transfer_channel=%s, check_org=%s",
         payload.payment_type,
@@ -146,7 +177,7 @@ async def update_link_settings(
         payment_purpose_masks=payload.payment_purpose_mask,
         payment_status_on_success=payload.payment_status_on_success,
         payment_status_on_failure=payload.payment_status_on_failure,
-        document_status_on_success=payload.document_status_on_success,
+        document_status_on_success=document_status,
         transfer_project_to_payment=payload.transfer_project_to_payment,
         transfer_sales_channel_to_payment=payload.transfer_sales_channel_to_payment,
         check_document_organization=payload.check_document_organization,
@@ -172,7 +203,14 @@ async def test_purpose_template(payload: TestPurposeTemplatePayload):
 
 
 @router.post("/auto-link-toggle")
-async def auto_link_toggle(payload: AutoLinkTogglePayload, service: WebhookSvcDep):
+async def auto_link_toggle(
+    payload: AutoLinkTogglePayload,
+    service: WebhookSvcDep,
+    auth: AuthSvcDep,
+    tariffs: TariffSvcDep,
+    uow: UOWDep,
+):
+    document_status = await _document_status_for_settings(payload, auth, tariffs, uow)
     logger.info(
         "UI toggle: payment_type=%s, enabled=%s, document_type=%s, link_type=%s, priority=%s, mask=%s, pay_success=%s, pay_failure=%s, doc_success=%s, transfer_project=%s, transfer_channel=%s, check_org=%s",
         payload.payment_type,
@@ -198,7 +236,7 @@ async def auto_link_toggle(payload: AutoLinkTogglePayload, service: WebhookSvcDe
         payment_purpose_masks=payload.payment_purpose_mask,
         payment_status_on_success=payload.payment_status_on_success,
         payment_status_on_failure=payload.payment_status_on_failure,
-        document_status_on_success=payload.document_status_on_success,
+        document_status_on_success=document_status,
         transfer_project_to_payment=payload.transfer_project_to_payment,
         transfer_sales_channel_to_payment=payload.transfer_sales_channel_to_payment,
         check_document_organization=payload.check_document_organization,
