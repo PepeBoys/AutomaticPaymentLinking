@@ -73,6 +73,7 @@ async def init_db() -> None:
     import src.apps.expense_sync.models
     import src.apps.hooks.models
     import src.apps.income_sync.models
+    import src.apps.money_transfer.models
     import src.apps.vendor_api.models
 
     from .models import Base

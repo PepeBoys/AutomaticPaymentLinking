@@ -40,3 +40,20 @@ class DeactivationPayload(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     cause: str | None = None
+
+
+class ButtonSelectedItem(BaseModel):
+    id: str
+    type: str
+
+
+class ButtonPayload(BaseModel):
+    """Тело запроса нажатия на кастомную кнопку решения."""
+
+    model_config = ConfigDict(extra="allow")
+
+    buttonName: str
+    extensionPoint: str
+    objectId: str | None = None
+    selected: list[ButtonSelectedItem] | None = None
+    user: Dict[str, Any] | None = None
