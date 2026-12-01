@@ -19,6 +19,7 @@
         {% include "partials/income_item_settings.html" %}
 
         {% include "partials/document_items_settings.html" %}
+        {% include "partials/acquiring_settings.html" %}
 
         <div class="tabs-border js-tabs" style="margin-top: 24px;">
             <ul class="tabs-border__buttons">
@@ -1609,6 +1610,7 @@
             );
             tariffReady.finally(loadDocumentItems);
         }
+        {% include "partials/acquiring_settings.js" %}
 
         if (incomeSyncToggle) {
             incomeSyncInitBtn.addEventListener('click', runIncomeSyncInit);

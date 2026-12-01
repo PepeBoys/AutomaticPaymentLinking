@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from ..acquiring.dependencies import AcquiringHandlerDep
 from ..cashin.dependencies import CashInSvcDep
 from ..cashout.dependencies import CashOutSvcDep
 from ..customerorder.dependencies import CustomerOrderSvcDep
@@ -280,6 +281,7 @@ async def receive_moysklad_webhook(
     expense_sync_handler: ExpenseSyncHandlerDep,
     income_sync_handler: IncomeSyncHandlerDep,
     document_items_handler: DocumentItemsHandlerDep,
+    acquiring_handler: AcquiringHandlerDep,
     request_id: RequestIdQuery = None,
 ) -> Response:
     logger.info(
@@ -307,5 +309,9 @@ async def receive_moysklad_webhook(
         income_sync_handler=income_sync_handler,
         document_items_handler=document_items_handler,
     )
+
+    for event in payload.events:
+        if event.action == "CREATE" and event.meta.type == "paymentin":
+            await acquiring_handler.handle(event.accountId, event.meta.href)
 
     return Response(status_code=204)

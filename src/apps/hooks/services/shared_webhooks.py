@@ -19,6 +19,7 @@ from ...expense_sync.constants import (
     EXPENSE_PAYMENT_WEBHOOK_ACTION,
 )
 from ...expense_sync.models import ExpenseItemSyncConfig
+from ...acquiring.repository import AcquiringRepository
 from ...income_sync.constants import (
     INCOME_PAYMENT_ENTITY_TYPES,
     INCOME_PAYMENT_WEBHOOK_ACTION,
@@ -57,6 +58,9 @@ async def is_used_by_other_features(
         if await session.scalar(stmt) is not None:
             return True
 
+    if entity_type == "paymentin" and action == "CREATE":
+        config = await AcquiringRepository(session).get(account_id)
+        return any(rule.enabled for rule in config.rules)
     return False
 
 

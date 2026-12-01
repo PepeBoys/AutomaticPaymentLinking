@@ -322,6 +322,8 @@ class ExpenseSyncHandler:
             logger.warning("Не удалось получить платёж для статьи расходов: %s", exc)
             return
 
+        if getattr(payment, "preserve_expense_item", False):
+            return
         if not payment.agent_id:
             logger.info("У платежа %s нет контрагента, пропуск статьи расходов", payment.id)
             return
