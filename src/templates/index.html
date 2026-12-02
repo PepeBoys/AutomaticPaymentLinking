@@ -145,6 +145,11 @@
         const processingFlags = {};
         const webhookStatusCache = {};
         let saveTimeouts = {};
+        const featureAvailability = {
+            income_items: false,
+            document_items: false,
+            document_status: false,
+        };
 
         function buildHeaders(additionalHeaders = {}) {
             const headers = { ...additionalHeaders };
@@ -1101,12 +1106,6 @@
         }
 
         // ===== Тариф: недоступные функции блокируются (бэкенд всё равно проверяет) =====
-        const featureAvailability = {
-            income_items: false,
-            document_items: false,
-            document_status: false,
-        };
-
         function isFeatureLocked(feature) {
             return featureAvailability[feature] === false;
         }
