@@ -229,6 +229,10 @@ class VendorApiService:
                 detail="Invalid token",
             ) from exc
 
+    async def consume_request_token(self, claims: dict) -> None:
+        await self._guard_replay(claims)
+        await self._session.commit()
+
     async def _guard_replay(self, claims: dict) -> None:
         jti = claims.get("jti")
         exp = claims.get("exp")

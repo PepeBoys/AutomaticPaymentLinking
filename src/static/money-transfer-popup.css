@@ -1,0 +1,22 @@
+:root {
+  font: 14px/1.45 Arial, sans-serif;
+  color: #17283e;
+  background: #fff;
+}
+
+main { max-width: 720px; margin: auto; padding: 18px; }
+h1 { margin: 0 0 4px; font-size: 20px; }
+p { margin: 0 0 12px; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+fieldset { margin: 0; min-width: 0; padding: 8px 12px; border: 1px solid #d6dce5; border-radius: 6px; }
+legend { padding: 0 4px; font-weight: bold; }
+label { display: block; margin-bottom: 10px; }
+select, input, button { font: inherit; }
+select, input { display: block; width: 100%; box-sizing: border-box; padding: 6px; margin-top: 3px; }
+.amount { margin-top: 12px; max-width: 230px; }
+button { padding: 6px 12px; cursor: pointer; }
+.primary { border: 1px solid #1465ad; border-radius: 4px; background: #1465ad; color: white; }
+button:disabled { opacity: .6; cursor: default; }
+[data-accounts-status] { margin: 0; font-size: 12px; }
+.error { color: #ab2525; }
+a { color: #145e9e; }

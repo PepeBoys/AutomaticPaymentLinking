@@ -25,6 +25,7 @@ class BasePaymentEntity:
     expense_item_meta_href: Optional[str] = None
     # Доп. поля в сыром виде МС: [{id, name, type, value}, ...]
     attributes: list[dict] = field(default_factory=list)
+    is_internal_transfer: bool = False
 
     def get_attribute_value(self, attribute_id: str) -> Optional[Any]:
         """Значение доп. поля по id его метаданных (None, если не заполнено)."""

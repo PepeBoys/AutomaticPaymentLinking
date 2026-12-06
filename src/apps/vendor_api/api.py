@@ -7,10 +7,12 @@ from fastapi.responses import JSONResponse
 from ..money_transfer.constants import (
     BUTTON_NAME,
     CARD_EXTENSION_POINTS,
+    CREATE_TRANSFER_BUTTON_NAME,
     LIST_EXTENSION_POINT,
 )
 from ..money_transfer.dependencies import get_money_transfer_button_service
 from ..money_transfer.exceptions import MoneyTransferBaseException
+from ..money_transfer.popup_access import issue_popup_token
 from ..money_transfer.services.button_service import (
     MoneyTransferButtonService,
     process_selected_in_background,
@@ -40,8 +42,6 @@ async def activate_solution(
 ):
     print(f"[app_id] -> {app_id}")
     print(f"[account_id] -> {account_id}")
-    print(f"[payload] -> {payload}")
-    print(f"[authorization] -> {authorization}")
     token = _extract_bearer(authorization)
     return await service.activate_app(app_id, account_id, payload, token)
 
@@ -71,7 +71,6 @@ async def receive_event(
     print(f"[app_id] -> {app_id}")
     print(f"[account_id] -> {account_id}")
     print(f"[payload] -> {payload}")
-    print(f"[authorization] -> {authorization}")
     token = _extract_bearer(authorization)
     service._validate_app_id(app_id)  # type: ignore[attr-defined]
     service._verify_jwt(token)  # type: ignore[attr-defined]
@@ -91,10 +90,10 @@ async def handle_button(
     service: VendorApiService = Depends(get_vendor_service),
     transfer_service: MoneyTransferButtonService = Depends(get_money_transfer_button_service),
 ):
-    """Нажатие на кастомную кнопку «Создать встречный документ»."""
+    """Кастомные кнопки перемещения денег."""
     token = _extract_bearer(authorization)
     service._validate_app_id(app_id)  # type: ignore[attr-defined]
-    service._verify_jwt(token)  # type: ignore[attr-defined]
+    claims = service._verify_jwt(token)  # type: ignore[attr-defined]
     logger.info(
         "Нажатие кнопки: account=%s button=%s point=%s object=%s selected=%d",
         account_id,
@@ -103,6 +102,23 @@ async def handle_button(
         payload.objectId,
         len(payload.selected or []),
     )
+
+    if payload.buttonName == CREATE_TRANSFER_BUTTON_NAME:
+        await service.consume_request_token(claims)
+        if payload.extensionPoint != LIST_EXTENSION_POINT:
+            return _button_error("Откройте форму из списка платежей")
+        if (payload.user or {}).get("role") != "admin":
+            return _button_error("Создавать документы перемещения может администратор аккаунта")
+        return JSONResponse(
+            headers={"Cache-Control": "no-store"},
+            content={
+                "action": "showPopup",
+                "params": {
+                    "popupName": CREATE_TRANSFER_BUTTON_NAME,
+                    "popupParameters": {"token": issue_popup_token(account_id, claims["jti"])},
+                },
+            },
+        )
 
     if payload.buttonName != BUTTON_NAME:
         return _button_error(f"Неизвестная кнопка: {payload.buttonName}")

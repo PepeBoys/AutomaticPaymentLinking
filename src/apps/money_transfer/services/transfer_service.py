@@ -17,6 +17,7 @@ from ..constants import (
     TRANSFER_EXPENSE_ITEM_NAME,
 )
 from ..exceptions import MoneyTransferNotAllowedError
+from ..identity import is_transfer_document
 from ..repository import MoneyTransferLinkRepository
 from .client import MoneyTransferClient
 
@@ -64,6 +65,11 @@ class MoneyTransferService:
         source = await self._client.get_document(document_type, document_id)
         if source is None:
             raise MoneyTransferNotAllowedError("Документ не найден в МойСклад")
+        if is_transfer_document(source):
+            raise MoneyTransferNotAllowedError(
+                "Документ создан из формы перемещения. Если второй документ ещё не создан, "
+                "повторите отправку той же формы."
+            )
 
         agent_meta = source.get("agent", {}).get("meta", {})
         if agent_meta.get("type") != "organization":

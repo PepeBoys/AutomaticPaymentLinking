@@ -26,6 +26,7 @@ DOCUMENT_LABELS = {
 
 # Кастомная кнопка решения (имя из блока <buttons> дескриптора).
 BUTTON_NAME = "create-counter-payment"
+CREATE_TRANSFER_BUTTON_NAME = "create-transfer-documents"
 
 # Карточки документов, в которых показывается кнопка → тип документа.
 CARD_EXTENSION_POINTS = {

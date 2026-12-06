@@ -47,6 +47,8 @@ class IncomeSyncHandler:
             logger.warning("Не удалось получить платёж для статьи доходов: %s", exc)
             return
 
+        if payment.is_internal_transfer:
+            return
         if payment.get_attribute_value(payment_attribute_id):
             logger.info(
                 "Статья доходов в платеже %s уже заполнена, не перезаписываем", payment.id

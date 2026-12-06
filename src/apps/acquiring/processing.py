@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
 from src.apps.ms_auth.services.auth_service import MySkladAuthService
+from src.apps.money_transfer.identity import is_transfer_document
 from src.core.config import settings
 
 from .identity import document_identity
@@ -83,7 +84,7 @@ class AcquiringHandler:
                                  payment_id: str, config: AcquiringSettings) -> tuple[dict, dict] | None:
         response = await client.get(f"entity/paymentin/{payment_id}")
         payment = response.raise_for_status().json()
-        if payment["accountId"] != account_id or payment["sum"] <= 0:
+        if is_transfer_document(payment) or payment["accountId"] != account_id or payment["sum"] <= 0:
             return None
         net = Decimal(str(payment["sum"]))
         if net != net.to_integral_value():

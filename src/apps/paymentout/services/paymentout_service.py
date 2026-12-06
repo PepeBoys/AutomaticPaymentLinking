@@ -1,8 +1,9 @@
 """Сервис для работы с исходящими платежами."""
 
 import logging
-from ...acquiring.identity import is_acquiring_document
 
+from ...acquiring.identity import is_acquiring_document
+from ...money_transfer.identity import is_transfer_document
 from ...ms_auth.services.auth_service import MySkladAuthService
 from ...payment_base.services.base_client import BasePaymentClient
 from ...payment_base.services.base_service import BasePaymentService
@@ -63,6 +64,7 @@ class PaymentOutService(BasePaymentService[PaymentOutEntity, BasePaymentClient])
             applicable=data["applicable"],
             sum=data["sum"],
             agent_id=agent_id,
+            is_internal_transfer=is_transfer_document(data),
             organization_id=org_id,
             payment_purpose=data.get("paymentPurpose"),
             linked_operations=linked_ops,

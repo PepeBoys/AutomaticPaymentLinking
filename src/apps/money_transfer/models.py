@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Index, String
+from sqlalchemy import JSON, Column, Index, String, UniqueConstraint
 
 from src.core.models import Base
 
@@ -25,3 +25,17 @@ class MoneyTransferLink(Base):
         ),
         Index("ix_money_transfer_account_counter", "ms_account_id", "counter_id"),
     )
+
+
+class MoneyTransferOperation(Base):
+    """Пара документов, создаваемая из одного экземпляра формы."""
+
+    ms_account_id = Column(String(64), nullable=False)
+    form_id = Column(String(36), nullable=False)
+    request = Column(JSON, nullable=False)
+    outgoing_payload = Column(JSON, nullable=False)
+    incoming_payload = Column(JSON, nullable=False)
+    outgoing_document = Column(JSON)
+    incoming_document = Column(JSON)
+
+    __table_args__ = (UniqueConstraint("ms_account_id", "form_id"),)

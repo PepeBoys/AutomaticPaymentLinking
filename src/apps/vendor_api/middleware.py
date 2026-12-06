@@ -6,6 +6,7 @@ from fastapi import Request, Response
 from sqlalchemy import select
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from src.apps.money_transfer.popup_access import POPUP_API_PREFIX, POPUP_PATH
 from src.core.database import async_session_maker
 
 from .models import VendorAccount
@@ -28,6 +29,8 @@ class AppUidAccountMiddleware(BaseHTTPMiddleware):
     VENDOR_API_BASE = "https://apps-api.moysklad.ru/api/vendor/1.0"
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        if request.url.path == POPUP_PATH or request.url.path.startswith(POPUP_API_PREFIX):
+            return await call_next(request)
         # Для отладки и проверки теории фикса бага.
         logger.info(
             "=== INCOMING REQUEST === path=%s, query_params=%s",

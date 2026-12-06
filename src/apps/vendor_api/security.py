@@ -34,11 +34,11 @@ def _sign(header_b64: str, payload_b64: str, secret: str) -> str:
     return _b64url_encode(signature)
 
 
-def verify_vendor_jwt(token: str) -> Dict[str, Any]:
+def verify_vendor_jwt(token: str, *, secret_override: str | None = None) -> Dict[str, Any]:
     """Проверить подпись JWT от МойСклад (HS256)."""
 
     try:
-        secret = _get_secret_key()
+        secret = secret_override or _get_secret_key()
         parts = token.split(".")
         if len(parts) != 3:
             raise JwtVerificationError("Malformed token")

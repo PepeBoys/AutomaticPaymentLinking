@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перемещение средств</title>
+  <link rel="stylesheet" href="/static/money-transfer-popup.css">
+  <script src="/static/money-transfer-popup.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Перемещение средств</h1>
+    <p>Создадим два непроведённых документа на одну сумму.</p>
+    <p id="status" role="status">Откройте форму кнопкой «Создать документы» в списке платежей.</p>
+    <button id="reload" type="button" hidden>Повторить загрузку</button>
+    <form id="transfer-form" hidden>
+      <div class="sides">
+        <fieldset data-side="source">
+          <legend>Откуда</legend>
+          <label>Организация <select name="source-organization" required></select></label>
+          <label>Счёт или касса <select name="source-account" required disabled></select></label>
+          <p data-accounts-status></p>
+        </fieldset>
+        <fieldset data-side="destination">
+          <legend>Куда</legend>
+          <label>Организация <select name="destination-organization" required></select></label>
+          <label>Счёт или касса <select name="destination-account" required disabled></select></label>
+          <p data-accounts-status></p>
+        </fieldset>
+      </div>
+      <label class="amount">
+        Сумма в валюте учёта
+        <input name="amount" inputmode="decimal" placeholder="0,00" required maxlength="20">
+      </label>
+      <button id="submit" class="primary" type="submit">Создать документы</button>
+    </form>
+    <ul id="documents" hidden aria-label="Созданные документы"></ul>
+  </main>
+</body>
+</html>

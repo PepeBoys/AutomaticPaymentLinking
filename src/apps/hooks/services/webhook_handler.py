@@ -68,6 +68,12 @@ class WebhookHandler:
 
         try:
             payment = await payment_service.get_by_href(event_href)
+            if payment.is_internal_transfer:
+                return {
+                    "success": False,
+                    "message": "Документ внутреннего перемещения",
+                    "payment_id": payment.id,
+                }
             logger.info(
                 "Обработка %s: id=%s, sum=%s, agent=%s",
                 payment_label,

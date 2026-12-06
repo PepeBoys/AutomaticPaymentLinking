@@ -39,6 +39,30 @@ class MoneyTransferClient:
             "Accept-Encoding": "gzip",
         }
 
+    async def get_entity(self, path: str, params: dict | None = None) -> dict | None:
+        try:
+            async with httpx.AsyncClient(
+                headers=self._get_headers(), timeout=self._timeout
+            ) as client:
+                response = await client.get(f"{self._get_base_url()}/entity/{path}", params=params)
+                if response.status_code == 404:
+                    return None
+                return response.raise_for_status().json()
+        except httpx.HTTPError as exc:
+            raise MoneyTransferAPIError("Не удалось прочитать данные в МойСклад") from exc
+
+    async def list_entities(self, path: str) -> list[dict]:
+        rows = []
+        limit = 100
+        while True:
+            page = await self.get_entity(path, {"limit": limit, "offset": len(rows)})
+            if page is None:
+                return rows
+            batch = page["rows"]
+            rows.extend(batch)
+            if len(batch) < limit:
+                return rows
+
     @retry(
         stop=stop_after_attempt(RETRY_ATTEMPTS),
         wait=wait_exponential(multiplier=1, min=2, max=10),
