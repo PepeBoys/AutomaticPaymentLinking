@@ -8,6 +8,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.ms_auth.dependencies import get_ms_auth_service_for_account
+from src.apps.tariffs.constants import FEATURE_MONEY_TRANSFER
+from src.apps.tariffs.dependencies import TariffSvcDep
 from src.apps.vendor_api.security import JwtVerificationError
 from src.core.database import get_session
 
@@ -41,6 +43,7 @@ async def popup() -> FileResponse:
 async def _transfer_context(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
+    tariffs: TariffSvcDep,
     authorization: Annotated[str | None, Header()] = None,
 ) -> tuple[CreateTransferService, str]:
     scheme, _, token = (authorization or "").partition(" ")
@@ -52,6 +55,8 @@ async def _transfer_context(
         raise HTTPException(401, "Откройте форму заново из списка платежей в МойСклад.") from exc
     response.headers["Cache-Control"] = "no-store"
     auth = await get_ms_auth_service_for_account(account_id, session)
+    if not await tariffs.has_feature(account_id, FEATURE_MONEY_TRANSFER):
+        raise HTTPException(403, tariffs.locked_message(FEATURE_MONEY_TRANSFER))
     return CreateTransferService(account_id, MoneyTransferClient(auth), session), form_id
 
 

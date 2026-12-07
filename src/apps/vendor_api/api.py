@@ -17,6 +17,8 @@ from ..money_transfer.services.button_service import (
     MoneyTransferButtonService,
     process_selected_in_background,
 )
+from ..tariffs.constants import FEATURE_MONEY_TRANSFER
+from ..tariffs.dependencies import TariffSvcDep
 from .dependencies import AuthHeader, get_vendor_activation_service, get_vendor_service
 from .schemas import (
     ActivationPayload,
@@ -87,6 +89,7 @@ async def handle_button(
     payload: ButtonPayload,
     authorization: AuthHeader,
     background_tasks: BackgroundTasks,
+    tariffs: TariffSvcDep,
     service: VendorApiService = Depends(get_vendor_service),
     transfer_service: MoneyTransferButtonService = Depends(get_money_transfer_button_service),
 ):
@@ -102,6 +105,15 @@ async def handle_button(
         payload.objectId,
         len(payload.selected or []),
     )
+
+    if payload.buttonName not in (BUTTON_NAME, CREATE_TRANSFER_BUTTON_NAME):
+        return _button_error(f"Неизвестная кнопка: {payload.buttonName}")
+
+    if not await tariffs.has_feature(account_id, FEATURE_MONEY_TRANSFER):
+        return {
+            "action": "showNotification",
+            "params": {"text": tariffs.locked_message(FEATURE_MONEY_TRANSFER)},
+        }
 
     if payload.buttonName == CREATE_TRANSFER_BUTTON_NAME:
         await service.consume_request_token(claims)
@@ -119,9 +131,6 @@ async def handle_button(
                 },
             },
         )
-
-    if payload.buttonName != BUTTON_NAME:
-        return _button_error(f"Неизвестная кнопка: {payload.buttonName}")
 
     if payload.extensionPoint in CARD_EXTENSION_POINTS and payload.objectId:
         try:

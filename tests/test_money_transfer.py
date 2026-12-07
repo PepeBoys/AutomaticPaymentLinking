@@ -81,6 +81,10 @@ def transfer(source, destination, source_account=None, destination_account=None)
 
 class MoneyTransferTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.enterContext(patch.object(settings, "tariff_features", {
+            "pro-id": {"name": "Pro", "features": ["money_transfer"]},
+            "standard-id": {"name": "Стандарт", "features": []},
+        }))
         engine = create_async_engine("sqlite+aiosqlite://")
         self.addAsyncCleanup(engine.dispose)
         async with engine.begin() as conn:
@@ -93,9 +97,18 @@ class MoneyTransferTest(unittest.IsolatedAsyncioTestCase):
             )
         self.sessions = async_sessionmaker(engine, expire_on_commit=False)
         async with self.sessions() as session:
-            session.add(VendorAccount(account_id=ACCOUNT, access_token="test-token"))
+            session.add(VendorAccount(
+                account_id=ACCOUNT,
+                access_token="test-token",
+                base_url="https://example.test/api/remap/1.2",
+                tariff_id="pro-id",
+            ))
             await session.commit()
         self.remote = FakeMoneyTransferClient()
+
+    async def override_session(self):
+        async with self.sessions() as session:
+            yield session
 
     async def test_document_types_and_accounts(self):
         combinations = (
@@ -134,12 +147,8 @@ class MoneyTransferTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("expenseItem", incoming)
 
     async def test_popup_auth_and_retry_after_second_document_response_lost(self):
-        async def override_session():
-            async with self.sessions() as session:
-                yield session
-
         with (
-            patch.dict(app.dependency_overrides, {get_session: override_session}),
+            patch.dict(app.dependency_overrides, {get_session: self.override_session}),
             patch.object(settings, "ms_app_id", "test-app"),
             patch.object(settings, "ms_app_uid", "test-app-uid"),
             patch.object(settings, "ms_vendor_secret_key", "test-vendor-secret"),
@@ -199,3 +208,63 @@ class MoneyTransferTest(unittest.IsolatedAsyncioTestCase):
             link = (await session.scalars(select(MoneyTransferLink))).one()
             self.assertEqual(link.source_id, first_id)
             self.assertEqual(link.counter_id, retried.json()["incoming"]["id"])
+
+    async def test_buttons_and_open_form_are_locked_after_downgrade(self):
+        with (
+            patch.dict(app.dependency_overrides, {get_session: self.override_session}),
+            patch.object(settings, "ms_app_id", "test-app"),
+            patch.object(settings, "ms_app_uid", "test-app-uid"),
+            patch.object(settings, "ms_vendor_secret_key", "test-vendor-secret"),
+            patch("src.apps.money_transfer.api.MoneyTransferClient", return_value=self.remote),
+            patch("src.apps.vendor_api.api.MoneyTransferButtonService.handle_card") as handle_card,
+            patch("src.apps.vendor_api.api.process_selected_in_background") as process_selected,
+        ):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="https://example.test"
+            ) as client:
+                button_path = f"/api/moysklad/vendor/1.0/apps/test-app/{ACCOUNT}/button"
+
+                async def click(button):
+                    return await client.post(
+                        button_path, json=button, headers={"Authorization": f"Bearer {sign_vendor_jwt()}"},
+                    )
+
+                open_form = {
+                    "buttonName": "create-transfer-documents",
+                    "extensionPoint": "document.finance.list",
+                    "user": {"role": "admin"},
+                }
+                old_button_in_card = {
+                    "buttonName": "create-counter-payment",
+                    "extensionPoint": "document.paymentout.edit",
+                    "objectId": SOURCE,
+                }
+                old_button_in_list = {
+                    "buttonName": "create-counter-payment",
+                    "extensionPoint": "document.finance.list",
+                    "selected": [{"type": "paymentout", "id": SOURCE}],
+                }
+                response = await click(open_form)
+                self.assertEqual(response.json()["action"], "showPopup")
+                token = response.json()["params"]["popupParameters"]["token"]
+                headers = {"Authorization": f"Bearer {token}"}
+
+                async with self.sessions() as session:
+                    account = (await session.scalars(select(VendorAccount))).one()
+                    account.tariff_id = "standard-id"
+                    await session.commit()
+
+                for button in (open_form, old_button_in_card, old_button_in_list):
+                    with self.subTest(button=button["buttonName"], point=button["extensionPoint"]):
+                        response = await click(button)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.json()["action"], "showNotification")
+                        self.assertIn("«Pro»", response.json()["params"]["text"])
+                response = await client.post(
+                    "/api/money-transfer/documents", json=transfer("cash", "bank"), headers=headers,
+                )
+                self.assertEqual(response.status_code, 403)
+                self.assertIn("«Pro»", response.json()["detail"])
+                handle_card.assert_not_called()
+                process_selected.assert_not_called()
+                self.assertEqual(self.remote.posts, [])

@@ -7,6 +7,8 @@ from src.core.config import settings
 from src.core.database import async_session_maker
 
 from ...ms_auth.services.auth_service import MySkladAuthService, build_ms_auth_service
+from ...tariffs.constants import FEATURE_MONEY_TRANSFER
+from ...tariffs.service import TariffService
 from ...vendor_api.button_client import complete_button_process
 from ...vendor_api.repository import VendorAccountRepository
 from ...vendor_api.schemas import ButtonSelectedItem
@@ -85,8 +87,11 @@ async def process_selected_in_background(
     try:
         async with async_session_maker() as session:
             account = await VendorAccountRepository(session).get_by_account_id(account_id)
+            tariffs = TariffService(session)
             if not account or not account.is_active or not account.access_token:
                 text = "Решение не активировано на аккаунте, документы не созданы"
+            elif not await tariffs.has_feature(account_id, FEATURE_MONEY_TRANSFER):
+                text = tariffs.locked_message(FEATURE_MONEY_TRANSFER)
             else:
                 auth_service = build_ms_auth_service()
                 auth_service.set_access_token(
