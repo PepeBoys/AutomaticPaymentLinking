@@ -24,8 +24,8 @@ DOCUMENT_LABELS = {
     "cashout": "расходный ордер",
 }
 
-# Кастомная кнопка решения (имя из блока <buttons> дескриптора).
-BUTTON_NAME = "create-counter-payment"
+# Имя в старом дескрипторе оставлено для уже установленных решений.
+LEGACY_COUNTER_BUTTON_NAME = "create-counter-payment"
 CREATE_TRANSFER_BUTTON_NAME = "create-transfer-documents"
 
 # Карточки документов, в которых показывается кнопка → тип документа.

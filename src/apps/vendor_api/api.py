@@ -5,9 +5,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 
 from ..money_transfer.constants import (
-    BUTTON_NAME,
     CARD_EXTENSION_POINTS,
     CREATE_TRANSFER_BUTTON_NAME,
+    LEGACY_COUNTER_BUTTON_NAME,
     LIST_EXTENSION_POINT,
 )
 from ..money_transfer.dependencies import get_money_transfer_button_service
@@ -106,7 +106,8 @@ async def handle_button(
         len(payload.selected or []),
     )
 
-    if payload.buttonName not in (BUTTON_NAME, CREATE_TRANSFER_BUTTON_NAME):
+    create_button = payload.buttonName == CREATE_TRANSFER_BUTTON_NAME
+    if not create_button and payload.buttonName != LEGACY_COUNTER_BUTTON_NAME:
         return _button_error(f"Неизвестная кнопка: {payload.buttonName}")
 
     if not await tariffs.has_feature(account_id, FEATURE_MONEY_TRANSFER):
@@ -115,10 +116,23 @@ async def handle_button(
             "params": {"text": tariffs.locked_message(FEATURE_MONEY_TRANSFER)},
         }
 
-    if payload.buttonName == CREATE_TRANSFER_BUTTON_NAME:
+    if create_button:
         await service.consume_request_token(claims)
-        if payload.extensionPoint != LIST_EXTENSION_POINT:
-            return _button_error("Откройте форму из списка платежей")
+
+    document_type = CARD_EXTENSION_POINTS.get(payload.extensionPoint)
+    if document_type:
+        if not payload.objectId:
+            return _button_error("Откройте карточку сохранённого платежа")
+        try:
+            return await transfer_service.handle_card(account_id, document_type, payload.objectId)
+        except MoneyTransferBaseException as exc:
+            logger.warning("Кнопка: отказ для %s: %s %s", payload.objectId, exc.message, exc.details)
+            return _button_error(exc.message)
+
+    if payload.extensionPoint != LIST_EXTENSION_POINT:
+        return _button_error(f"Кнопка не поддерживается здесь: {payload.extensionPoint}")
+
+    if create_button:
         if (payload.user or {}).get("role") != "admin":
             return _button_error("Создавать документы перемещения может администратор аккаунта")
         return JSONResponse(
@@ -132,34 +146,20 @@ async def handle_button(
             },
         )
 
-    if payload.extensionPoint in CARD_EXTENSION_POINTS and payload.objectId:
-        try:
-            return await transfer_service.handle_card(
-                account_id,
-                CARD_EXTENSION_POINTS[payload.extensionPoint],
-                payload.objectId,
-            )
-        except MoneyTransferBaseException as exc:
-            logger.warning("Кнопка: отказ для %s: %s %s", payload.objectId, exc.message, exc.details)
-            return _button_error(exc.message)
-
-    if payload.extensionPoint == LIST_EXTENSION_POINT:
-        if not payload.selected:
-            return _button_error("Выделите платежи, для которых нужен встречный документ")
-        async_process_id = str(uuid.uuid4())
-        background_tasks.add_task(
-            process_selected_in_background, account_id, payload.selected, async_process_id
-        )
-        return {
-            "action": "showNotification",
-            "async": True,
-            "params": {
-                "asyncProcessId": async_process_id,
-                "text": "Создание встречных документов запущено",
-            },
-        }
-
-    return _button_error(f"Кнопка не поддерживается здесь: {payload.extensionPoint}")
+    if not payload.selected:
+        return _button_error("Выделите платежи, для которых нужен встречный документ")
+    async_process_id = str(uuid.uuid4())
+    background_tasks.add_task(
+        process_selected_in_background, account_id, payload.selected, async_process_id
+    )
+    return {
+        "action": "showNotification",
+        "async": True,
+        "params": {
+            "asyncProcessId": async_process_id,
+            "text": "Создание встречных документов запущено",
+        },
+    }
 
 
 def _button_error(message: str) -> JSONResponse:

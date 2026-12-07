@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import httpx
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.apps.money_transfer.identity import is_transfer_document
 from src.apps.money_transfer.models import MoneyTransferLink, MoneyTransferOperation
+from src.apps.money_transfer.services.client import MoneyTransferClient
 from src.apps.money_transfer.services.create_transfer import CreateTransferService
 from src.apps.money_transfer.schemas import TransferRequest
 from src.apps.vendor_api.models import VendorAccount, VendorJwtJti
@@ -208,6 +209,52 @@ class MoneyTransferTest(unittest.IsolatedAsyncioTestCase):
             link = (await session.scalars(select(MoneyTransferLink))).one()
             self.assertEqual(link.source_id, first_id)
             self.assertEqual(link.counter_id, retried.json()["incoming"]["id"])
+
+    async def test_create_documents_button_in_a_payment_card_creates_only_the_counterpart(self):
+        remote = AsyncMock(spec=MoneyTransferClient)
+        remote.find_expense_item.return_value = {"meta": {"type": "expenseitem"}}
+        source = {
+            "organization": {"meta": self.remote.organizations[SOURCE]["meta"]},
+            "agent": {"meta": self.remote.organizations[DESTINATION]["meta"]},
+            "sum": 12345,
+        }
+        with (
+            patch.dict(app.dependency_overrides, {get_session: self.override_session}),
+            patch.object(settings, "ms_app_id", "test-app"),
+            patch.object(settings, "ms_vendor_secret_key", "test-vendor-secret"),
+            patch("src.apps.money_transfer.services.transfer_service.MoneyTransferClient", return_value=remote),
+        ):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="https://example.test"
+            ) as client:
+                button_path = f"/api/moysklad/vendor/1.0/apps/test-app/{ACCOUNT}/button"
+                for document_type, counter_type in (("paymentout", "paymentin"), ("paymentin", "paymentout")):
+                    with self.subTest(document_type=document_type):
+                        source_id, counter_id = str(uuid4()), str(uuid4())
+                        counter = {"id": counter_id, "name": "00002"}
+                        remote.get_document.side_effect = [source, counter]
+                        remote.create_document.return_value = counter
+                        remote.create_document.reset_mock()
+                        button = {
+                            "buttonName": "create-transfer-documents",
+                            "extensionPoint": f"document.{document_type}.edit",
+                            "objectId": source_id,
+                        }
+                        for _ in range(2):
+                            response = await client.post(
+                                button_path, json=button, headers={"Authorization": f"Bearer {sign_vendor_jwt()}"},
+                            )
+                            self.assertEqual(response.status_code, 200, response.text)
+                            self.assertEqual(response.json()["action"], "navigateTo")
+                            self.assertTrue(response.json()["params"]["url"].endswith(
+                                f"#{counter_type}/edit?id={counter_id}"
+                            ))
+                        self.assertEqual(remote.create_document.await_count, 1)
+                        created_type, payload = remote.create_document.await_args.args
+                        self.assertEqual(created_type, counter_type)
+                        self.assertEqual(payload["sum"], source["sum"])
+                        self.assertEqual(payload["organization"], source["agent"])
+                        self.assertEqual(payload["agent"], source["organization"])
 
     async def test_buttons_and_open_form_are_locked_after_downgrade(self):
         with (
